@@ -57,5 +57,5 @@
     daemon_reload: true
     name: "{{ container_name }}.service"
     state: restarted
-    enabled: true
+    enabled: "{{ seaweedfs_master_enabled | bool }}"
   when: seaweedfs_service.changed or master_toml_removed.changed or master_toml_installed.changed

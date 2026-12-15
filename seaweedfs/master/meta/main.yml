@@ -1,7 +1,7 @@
 #SPDX-License-Identifier: MIT-0
 galaxy_info:
   author: Ewa Prycka
-  description: Role for configuring seaweedfs nodes using podman/quadlet/systemd
+  description: Role for configuring seaweedfs master nodes using podman/quadlet/systemd or openrc
   company: acmelab.top
 
   # If the issue tracker for your role is not on github, uncomment the

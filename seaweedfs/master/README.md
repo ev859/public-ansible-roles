@@ -1,31 +1,67 @@
 Role Name
 =========
 
-A brief description of the role goes here.
+Configures a SeaweedFS master node.
+
+Two deployment modes are supported, selected with `seaweedfs_mode`:
+
+- `systemd` (default): runs the master as a podman/quadlet container
+  (`/etc/containers/systemd/<container_name>.container`) managed by systemd.
+- `openrc`: runs the master as a bare `weed` binary (already installed on the
+  host) managed by openrc. The role installs the base init script
+  `/etc/init.d/seaweedfs`, creates a per-instance symlink
+  `/etc/init.d/<service_name>` pointing to it, and writes the daemon arguments
+  to `/etc/conf.d/<service_name>`. The service is added to the `default`
+  runlevel and started/restarted as needed.
 
 Requirements
 ------------
 
-Any pre-requisites that may not be covered by Ansible itself or the role should be mentioned here. For instance, if the role uses the EC2 module, it may be a good idea to mention in this section that the boto package is required.
+- systemd mode: podman with quadlet support.
+- openrc mode: seaweedfs (`weed` binary) installed on the host, `seaweedfs`
+  user/group present, openrc (`rc-update`, `rc-service`) available.
 
 Role Variables
 --------------
 
-A description of the settable variables for this role should go here, including any variables that are in defaults/main.yml, vars/main.yml, and any variables that can/should be set via parameters to the role. Any variables that are read from other roles and/or the global scope (ie. hostvars, group vars, etc.) should be mentioned here as well.
+- `seaweedfs_mode` (default: `systemd`): deployment mode, `systemd` or `openrc`.
+- `seaweedfs_master_enabled` (default: `true`): enable/disable the daemon.
+  systemd mode: `enabled` state of the quadlet unit. openrc mode: creates
+  (or removes) the `/etc/runlevels/default/<service_name>` symlink and
+  starts/stops the daemon accordingly.
+- `seaweedfs_master_toml_enabled` (default: `true`): manage
+  `/etc/seaweedfs/master.toml`.
+- `seaweedfs_master_list`: list of master objects. Per object:
+  - `ip`, `ip_bind`, `port`, `port_grpc`, `peers`, `mdir`,
+    `defaultReplication`, `volumeSizeLimitMB`
+  - `container_name` (systemd mode): container/service name.
+  - `openrc_service_name` (openrc mode, default: `seaweedfs.master-1`):
+    openrc service name, e.g. `seaweedfs.master-1` creates
+    `/etc/init.d/seaweedfs.master-1` and `/etc/conf.d/seaweedfs.master-1`.
+- `seaweedfs_security_enabled` (from the `security` role): when `true`,
+  `-disableHttp` is added to the daemon arguments.
 
 Dependencies
 ------------
 
-A list of other roles hosted on Galaxy should go here, plus any details in regards to parameters that may need to be set for other roles, or variables that are used from other roles.
+None.
 
 Example Playbook
 ----------------
 
-Including an example of how to use your role (for instance, with variables passed in as parameters) is always nice for users too:
+systemd mode (default):
 
-    - hosts: servers
+    - hosts: seaweedfs_master
       roles:
-         - { role: username.rolename, x: 42 }
+        - role: seaweedfs/master
+
+openrc mode:
+
+    - hosts: seaweedfs_master
+      vars:
+        seaweedfs_mode: openrc
+      roles:
+        - role: seaweedfs/master
 
 License
 -------
@@ -35,4 +71,4 @@ MIT-0
 Author Information
 ------------------
 
-An optional section for the role authors to include contact information, or a website (HTML is not allowed).
+Ewa Prycka (acmelab.top)

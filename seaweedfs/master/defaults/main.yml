@@ -3,3 +3,12 @@
 # defaults file for roles/seaweedfs/master
 
 seaweedfs_master_toml_enabled: true
+
+# Deployment mode: "systemd" (podman/quadlet container, default)
+# or "openrc" (bare seaweedfs binary managed by openrc)
+seaweedfs_mode: "systemd"
+
+# Enable (true) or disable (false) the master daemon.
+# systemd mode: `enabled` state of the quadlet unit.
+# openrc mode: symlink in /etc/runlevels/default/ (and start/stop of the daemon).
+seaweedfs_master_enabled: true

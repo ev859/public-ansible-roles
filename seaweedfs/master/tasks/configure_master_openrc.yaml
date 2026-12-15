@@ -1,0 +1,135 @@
+#SPDX-License-Identifier: AGPL-3.0-only
+---
+- name: Create a directory
+  ansible.builtin.file:
+    path: "{{ mdir }}"
+    state: directory
+    mode: '0755'
+    owner: seaweedfs
+    group: seaweedfs
+
+- name: Install /etc/init.d/seaweedfs openrc script
+  ansible.builtin.template:
+    src: templates/seaweedfs_initd
+    dest: /etc/init.d/seaweedfs
+    owner: root
+    group: root
+    mode: '0755'
+  register: seaweedfs_initd
+
+- name: Create /etc/conf.d directory
+  ansible.builtin.file:
+    path: /etc/conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Install /etc/conf.d/{{ service_name }} config
+  ansible.builtin.template:
+    src: templates/seaweedfs.conf
+    dest: "/etc/conf.d/{{ service_name }}"
+    owner: root
+    group: root
+    mode: '0644'
+  register: seaweedfs_conf
+
+- name: Create /etc/init.d/{{ service_name }} symlink
+  ansible.builtin.file:
+    src: /etc/init.d/seaweedfs
+    path: "/etc/init.d/{{ service_name }}"
+    state: link
+  register: seaweedfs_symlink
+
+- name: disable seaweedfs master.toml
+  when: not ( seaweedfs_master_toml_enabled | bool )
+  block:
+  - name: remove /etc/seaweedfs/master.toml file
+    ansible.builtin.file:
+      state: absent
+      path: /etc/seaweedfs/master.toml
+    register: master_toml_removed
+
+- name: enable seaweedfs master.toml
+  when: ( seaweedfs_master_toml_enabled | bool )
+  block:
+  - name: Create a /etc/seaweedfs directory
+    ansible.builtin.file:
+      path: "/etc/seaweedfs"
+      state: directory
+      mode: '0750'
+      owner: seaweedfs
+      group: seaweedfs
+  - name: install /etc/seaweedfs/master.toml file
+    ansible.builtin.template:
+      src: templates/master.toml
+      dest: /etc/seaweedfs/master.toml
+      owner: root
+      group: root
+      mode: '0644'
+    register: master_toml_installed
+
+- name: enable {{ service_name }} in default runlevel
+  when: seaweedfs_master_enabled | bool
+  block:
+  - name: Create /etc/runlevels/default directory
+    ansible.builtin.file:
+      path: /etc/runlevels/default
+      state: directory
+      owner: root
+      group: root
+      mode: '0755'
+  - name: Create /etc/runlevels/default/{{ service_name }} symlink
+    ansible.builtin.file:
+      src: "/etc/init.d/{{ service_name }}"
+      path: "/etc/runlevels/default/{{ service_name }}"
+      state: link
+    register: seaweedfs_runlevel_link
+
+- name: disable {{ service_name }} in default runlevel
+  when: not ( seaweedfs_master_enabled | bool )
+  block:
+  - name: Remove /etc/runlevels/default/{{ service_name }} symlink
+    ansible.builtin.file:
+      path: "/etc/runlevels/default/{{ service_name }}"
+      state: absent
+    register: seaweedfs_runlevel_removed
+
+- name: Check if {{ service_name }} is running
+  ansible.builtin.command:
+    cmd: "rc-service {{ service_name }} status"
+  register: seaweedfs_service_status
+  failed_when: false
+  changed_when: false
+
+- name: Start {{ service_name }} service
+  ansible.builtin.command:
+    cmd: "rc-service {{ service_name }} start"
+  when:
+    - seaweedfs_master_enabled | bool
+    - seaweedfs_service_status.rc != 0
+    - seaweedfs_initd.changed or seaweedfs_conf.changed or seaweedfs_symlink.changed
+      or seaweedfs_runlevel_link.changed | default(false)
+      or master_toml_removed.changed | default(false) or master_toml_installed.changed | default(false)
+  register: seaweedfs_service_start
+  changed_when: true
+
+- name: Stop {{ service_name }} service
+  ansible.builtin.command:
+    cmd: "rc-service {{ service_name }} stop"
+  when:
+    - not ( seaweedfs_master_enabled | bool )
+    - seaweedfs_service_status.rc == 0
+  register: seaweedfs_service_stop
+  changed_when: true
+
+- name: Restart {{ service_name }} service if config changed
+  ansible.builtin.command:
+    cmd: "rc-service {{ service_name }} restart"
+  when:
+    - seaweedfs_master_enabled | bool
+    - seaweedfs_service_status.rc == 0
+    - seaweedfs_initd.changed or seaweedfs_conf.changed or seaweedfs_symlink.changed
+      or master_toml_removed.changed | default(false) or master_toml_installed.changed | default(false)
+  register: seaweedfs_service_restart
+  changed_when: true

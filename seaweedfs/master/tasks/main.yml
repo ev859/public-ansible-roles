@@ -8,7 +8,7 @@
       - seaweedfs_master_list is defined
     fail_msg: "Required variable 'seaweedfs_master_list' is not defined"
 
-- name: Include task for each object
+- name: Include task for each object (systemd mode)
   include_tasks: tasks/configure_master.yaml
   loop: "{{ seaweedfs_master_list }}"
   loop_control:
@@ -23,3 +23,21 @@
     container_name: "{{ master.container_name }}"
     defaultReplication: "{{ master.defaultReplication }}"
     volumeSizeLimitMB: "{{ master.volumeSizeLimitMB }}"
+  when: seaweedfs_mode != "openrc"
+
+- name: Include task for each object (openrc mode)
+  include_tasks: tasks/configure_master_openrc.yaml
+  loop: "{{ seaweedfs_master_list }}"
+  loop_control:
+    loop_var: master
+  vars:
+    ip: "{{ master.ip }}"
+    ip_bind: "{{ master.ip_bind }}"
+    svc_port: "{{ master.port }}"
+    svc_port_grpc: "{{ master.port_grpc }}"
+    peers: "{{ master.peers }}"
+    mdir: "{{ master.mdir }}"
+    service_name: "{{ master.openrc_service_name | default('seaweedfs.master-1') }}"
+    defaultReplication: "{{ master.defaultReplication }}"
+    volumeSizeLimitMB: "{{ master.volumeSizeLimitMB }}"
+  when: seaweedfs_mode == "openrc"
