@@ -11,3 +11,14 @@ postfix_user: "XXX"
 postfix_pass: "XXX"
 
 postfix_header_check_pcre: false
+
+# Debian-specific handling. NOTE: os_family is "Debian" on Ubuntu too, so these
+# auto-detected flags key off the exact distribution to never trigger on Ubuntu.
+# postfix_mta_is_debian gates the debconf preseeding (Ubuntu images ship
+# postfix pre-configured, vanilla Debian does not).
+postfix_mta_is_debian: "{{ ansible_facts['distribution'] == 'Debian' }}"
+
+# Display name used in the rewritten "From:" header, e.g.
+#   From: {{ postfix_from_display_name }} <{{ postfix_sender_email }}>
+# Defaults to the host name; override per play/host as needed.
+postfix_from_display_name: "{{ inventory_hostname }}"

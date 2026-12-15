@@ -4,6 +4,23 @@
 
 - name: Update apt repo and cache on all Debian/Ubuntu boxes
   apt: update_cache=yes force_apt_get=yes cache_valid_time=3600
+# see defaults/main.yml: Debian-only (never matches Ubuntu)
+- name: "[Debian] install debconf-utils for preseeding"
+  ansible.builtin.apt:
+    name: debconf-utils
+    update_cache: yes
+  when: postfix_mta_is_debian | bool
+
+- name: "[Debian] preseed postfix debconf answers for non-interactive install"
+  ansible.builtin.command:
+    cmd: debconf-set-selections
+    stdin: |
+      postfix postfix/main_mail_type select Internet Site
+      postfix postfix/myhostname string {{ ansible_facts['fqdn'] }}
+      postfix postfix/mynetworks string 127.0.0.0/8 [::ffff:127.0.0.0]/104 [::1]/128
+  changed_when: false
+  when: postfix_mta_is_debian | bool
+
 - name: install packages
   apt:
     name:
@@ -58,29 +75,21 @@
       backup: yes
       state: present
   
-  - name: 
+  # smtp_use_tls is deprecated (postfix >= 3.9 logs a removal warning on every
+  # invocation, removed in Postfix 4.x) and superseded by
+  # smtp_tls_security_level = encrypt, which this role already sets.
+  - name: drop deprecated smtp_use_tls (covered by smtp_tls_security_level)
     ansible.builtin.lineinfile:
       path: /etc/postfix/main.cf
       regexp: '^smtp_use_tls'
-      line: 'smtp_use_tls = yes'
-      create: yes
+      state: absent
       backup: yes
-      state: present
-  
+
   - name: 
     ansible.builtin.lineinfile:
       path: /etc/postfix/main.cf
       regexp: '^smtp_tls_wrappermode'
       line: 'smtp_tls_wrappermode = yes'
-      create: yes
-      backup: yes
-      state: present
-  
-  - name: 
-    ansible.builtin.lineinfile:
-      path: /etc/postfix/main.cf
-      regexp: '^smtp_tls_security_level'
-      line: 'smtp_tls_security_level = encrypt'
       create: yes
       backup: yes
       state: present
@@ -94,11 +103,18 @@
       backup: yes
       state: present
   
+  # The key MUST be the plain relay host name. The Postfix SMTP client looks
+  # up credentials by the resolved host name (no brackets, no port) first, and
+  # by the full relayhost nexthop string ("[host]:port") second. A key of the
+  # form "[host]" matches neither lookup, so the client silently skips AUTH
+  # and relays that require it for local senders fail with
+  # "550 5.7.1 ... Local sender but not authorized" (see
+  # src/smtp/smtp_sasl_glue.c, smtp_sasl_passwd_lookup()).
   - name: 
     ansible.builtin.lineinfile:
       path: /etc/postfix/sasl_passwd
-      regexp: '^[{{ postfix_relayhost }}]'
-      line: '[{{ postfix_relayhost }}] {{ postfix_user }}:{{ postfix_pass }}'
+      regexp: '^{{ postfix_relayhost }}\s'
+      line: '{{ postfix_relayhost }} {{ postfix_user }}:{{ postfix_pass }}'
       create: yes
       backup: yes
       mode: 0600
@@ -106,12 +122,20 @@
       group: root
       state: present
     register: sasl_passwd
+  # Remove the legacy "[host]" key written by older versions of this role.
+  # It is never matched by the SMTP client credential lookup (see above).
+  - name: Remove legacy bracketed sasl_passwd key
+    ansible.builtin.lineinfile:
+      path: /etc/postfix/sasl_passwd
+      regexp: '^\[{{ postfix_relayhost }}\]'
+      line: ''
+      state: absent
+      backup: yes
+    register: sasl_passwd_legacy
   - name: 
     ansible.builtin.command:
       cmd: "postmap /etc/postfix/sasl_passwd"
-    when: sasl_passwd.changed
-  #register: sasl_passwd
-  #notify: sasl_password_changed
+    when: sasl_passwd.changed or sasl_passwd_legacy.changed
 
   - name:
     when: ( postfix_enforce_correct_sender | bool )
@@ -192,10 +216,20 @@
     - name: /etc/postfix/header_checks
       ansible.builtin.copy:
         dest: /etc/postfix/header_checks
-        content: '/^From:\s+.*/ REPLACE From: {{ inventory_hostname }} <{{ postfix_sender_email }}>'
+        content: '/^From:\s+.*/ REPLACE From: {{ postfix_from_display_name }} <{{ postfix_sender_email }}>'
         owner: root
         group: root
         mode: '0644'
         backup: yes
   notify: config changed 
+
+- name: validate postfix configuration
+  ansible.builtin.command: postfix check
+  changed_when: false
+
+- name: ensure postfix service is enabled and running
+  ansible.builtin.systemd:
+    name: postfix.service
+    enabled: yes
+    state: started
 
