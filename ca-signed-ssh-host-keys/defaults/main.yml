@@ -1,0 +1,9 @@
+#SPDX-License-Identifier: MIT-0
+---
+# defaults file for ca-signed-ssh-host-keys
+
+# Directory with per-host SSH host keys and certificates:
+#   <dir>/<inventory_hostname>/ssh_host_ed25519_key{,.pub,-cert.pub}
+# Keys live in the ./host-ssh-keys directory at the repository root,
+# next to the playbook, not inside the role.
+ca_signed_ssh_host_keys_dir: "{{ playbook_dir }}/host-ssh-keys"

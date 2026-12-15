@@ -1,0 +1,141 @@
+#SPDX-License-Identifier: MIT-0
+---
+# tasks file for ca-signed-ssh-host-keys
+
+- name: debug distribution
+  debug: msg="{{ ansible_facts['distribution'] }}"
+- name: debug distribution_release
+  debug: msg="{{ ansible_facts['distribution_release'] }}"
+
+- name: failing on unsupported distribution or release
+  ansible.builtin.fail:
+    msg: >-
+      Unsupported OS: {{ ansible_facts['distribution'] }}
+      {{ ansible_facts['distribution_release'] }}. Supported are:
+      Debian Bookworm/trixie, Ubuntu jammy/noble/resolute.
+  when: >
+    (ansible_facts['distribution'], ansible_facts['distribution_release'])
+    not in [('Debian', 'Bookworm'), ('Debian', 'trixie'),
+            ('Ubuntu', 'jammy'), ('Ubuntu', 'noble'), ('Ubuntu', 'resolute')]
+
+- name: installing sshd config on Debian
+  when: ansible_facts['distribution'] == 'Debian' 
+  block:
+    - name: on release Bookworm
+      when: ansible_facts['distribution_release'] == 'Bookworm'
+      block:
+      - name: installing /etc/ssh/sshd_config.d/55-ca-signed-ssh-host-keys.conf
+        become: yes
+        ansible.builtin.copy:
+          src: files/55-ca-signed-ssh-host-keys.conf
+          dest: "/etc/ssh/sshd_config.d/55-ca-signed-ssh-host-keys.conf"
+          owner: root
+          group: root
+          mode: '0600'
+        register: r_sshd_config
+    - name: on release trixie
+      when: ansible_facts['distribution_release'] == 'trixie'
+      block:
+      - name: installing /etc/ssh/sshd_config.d/55-ca-signed-ssh-host-keys.conf
+        become: yes
+        ansible.builtin.copy:
+          src: files/55-ca-signed-ssh-host-keys.conf
+          dest: "/etc/ssh/sshd_config.d/55-ca-signed-ssh-host-keys.conf"
+          owner: root
+          group: root
+          mode: '0600'
+        register: r_sshd_config
+- name: installing sshd config on Ubuntu
+  when: ansible_facts['distribution'] == 'Ubuntu' 
+  block:
+    - name: on release jammy
+      when: ansible_facts['distribution_release'] == 'jammy'
+      block:
+      - name: installing /etc/ssh/sshd_config.d/55-ca-signed-ssh-host-keys.conf (jammy variant)
+        become: yes
+        ansible.builtin.copy:
+          src: files/55-ca-signed-ssh-host-keys.conf_ubuntu_22_04
+          dest: "/etc/ssh/sshd_config.d/55-ca-signed-ssh-host-keys.conf"
+          owner: root
+          group: root
+          mode: '0600'
+        register: r_sshd_config
+    - name: on release noble
+      when: ansible_facts['distribution_release'] == 'noble'
+      block:
+      - name: installing /etc/ssh/sshd_config.d/55-ca-signed-ssh-host-keys.conf
+        become: yes
+        ansible.builtin.copy:
+          src: files/55-ca-signed-ssh-host-keys.conf
+          dest: "/etc/ssh/sshd_config.d/55-ca-signed-ssh-host-keys.conf"
+          owner: root
+          group: root
+          mode: '0600'
+        register: r_sshd_config
+    - name: on release resolute
+      when: ansible_facts['distribution_release'] == 'resolute'
+      block:
+      - name: installing /etc/ssh/sshd_config.d/55-ca-signed-ssh-host-keys.conf
+        become: yes
+        ansible.builtin.copy:
+          src: files/55-ca-signed-ssh-host-keys.conf
+          dest: "/etc/ssh/sshd_config.d/55-ca-signed-ssh-host-keys.conf"
+          owner: root
+          group: root
+          mode: '0600'
+        register: r_sshd_config
+
+
+- name: removing superseded /etc/ssh/sshd_config.d/55-homelab.conf
+  become: yes
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d/55-homelab.conf
+    state: absent
+  register: r_old_sshd_config
+
+- name: installing /etc/ssh/client-CA.pub
+  become: yes
+  ansible.builtin.copy:
+    content: |
+      @cert-authority * {{ ca_signed_ssh_host_ca_pub }}
+    dest: "/etc/ssh/ssh_known_hosts"
+    owner: root
+    group: root
+    mode: '0644'
+
+
+- name: installing /etc/ssh/ssh_known_hosts
+  become: yes
+  ansible.builtin.copy:
+    content: |
+      {{ ca_signed_ssh_client_ca_pub }}
+    dest: "/etc/ssh/client-CA.pub"
+    owner: root
+    group: root
+    mode: '0644'
+  register: r_client_ca_key
+
+- name: installing ssh host certificates
+  ansible.builtin.copy:
+    src: "{{ ca_signed_ssh_host_keys_dir }}/{{ inventory_hostname }}/{{ item }}"
+    dest: "/etc/ssh/"
+    owner: root
+    mode: '0600'
+  loop:
+    - ssh_host_ed25519_key
+    - ssh_host_ed25519_key-cert.pub
+    - ssh_host_ed25519_key.pub
+  register: r_host_keys
+
+- name: disable password authentication in /etc/ssh/sshd_config.d/50-cloud-init.conf
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config.d/50-cloud-init.conf
+    regexp: '^\s*PasswordAuthentication\s'
+    state: absent
+
+- name: Restart ssd.service
+  ansible.builtin.service:
+    name: ssh.service
+    state: restarted
+  when: r_sshd_config.changed or r_old_sshd_config.changed or r_client_ca_key.changed or r_host_keys.changed
+

@@ -11,7 +11,7 @@ fi
 end_date="$( ${date_binary} -d "+90 days" +%Y%m%d%H%M%S)"
 HOST_CA="${HOST_CA:-~/.ssh/ca/host-CA-ed25519}"
 CLIENT_CA="${CLIENT_CA:-~/.ssh/ca/}"
-path="${path:-./roles/host-ssh-ca-setup/files/host}"
+path="${path:-./host-ssh-keys}"
 INVENTORY="${INVENTORY:-../../inventory}"
 VAULT_PASSWORD_FILE="${VAULT_PASSWORD_FILE:-./get_pw.sh}"
 
